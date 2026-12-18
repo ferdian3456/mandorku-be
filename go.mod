@@ -1,4 +1,4 @@
-module github.com/ferdian3456/mandorin-be
+module github.com/ferdian3456/mandorku-be
 
 go 1.27.5
 
