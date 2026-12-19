@@ -140,7 +140,7 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
 	}
 	if subtle.ConstantTimeCompare([]byte(otp.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
-		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_INVALID_VALUE_CODE})
+		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_NOT_MATCH_CODE})
 	}
 
 	err = s.Repository.DeleteOTPState(ctx, req.SessionId)
@@ -201,13 +201,7 @@ func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectR
 	accessToken :=  uuid.NewV4().String()
 	refreshToken := uuid.NewV4().String()
 
-
-	err = s.Repository.SetAccessToken(ctx, accessToken, userUUID)
-	if err != nil {
-		return res, err
-	}
-
-	err = s.Repository.SetRefreshToken(ctx, refreshToken, userUUID)
+	err = s.Repository.CreateSession(ctx, userUUID, accessToken, refreshToken)
 	if err != nil {
 		return res, err
 	}
@@ -222,6 +216,45 @@ func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectR
 	res.Fullname = user.Fullname
 	res.CreatedAt = user.CreatedAt
 	res.UpdatedAt = user.UpdatedAt
+
+	return res, nil
+}
+
+func (s Service) SignIn(ctx context.Context, req SignInRequest) (SignInResponse, error) {
+	res := SignInResponse{}
+
+	err := shared.Validate(req)
+	if err != nil {
+		return res,err
+	}
+
+	var userUUID, passwordHash string
+	userUUID, passwordHash, err = s.Repository.GetUserAuthByEmail(ctx, req.Email)
+	if err != nil {
+		return res, err
+	}
+
+	err = bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password))
+	if err != nil {
+		return res, shared.BadRequest(shared.FieldError{
+			Field: "password",
+			Code: shared.ERR_NOT_MATCH_CODE,
+		})
+	}
+
+	accessToken :=  uuid.NewV4().String()
+	refreshToken := uuid.NewV4().String()
+
+	err = s.Repository.CreateSession(ctx, userUUID, accessToken, refreshToken)
+	if err != nil {
+		return res, err
+	}
+
+	res.AccessToken = accessToken
+	res.AccessTokenExpiresIn = int(AccessTokenDuration.Seconds())
+	res.RefreshToken = refreshToken
+	res.RefreshTokenExpiresIn = int(RefreshTokenDuration.Seconds())
+	res.TokenType = "Bearer"
 
 	return res, nil
 }

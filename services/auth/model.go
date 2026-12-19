@@ -71,6 +71,19 @@ type SignupSessionData struct {
 	Fullname string
 }
 
+type SignInRequest struct {
+	Email string `json:"email" validate:"required,notblank,min=10,max=255"`
+	Password string `json:"password" validate:"required,notblank,min=5,max=20"`
+}
+
+type SignInResponse struct {
+	AccessToken           string `json:"accessToken"`
+	AccessTokenExpiresIn  int    `json:"accessTokenExpiresIn"`
+	RefreshToken          string `json:"refreshToken"`
+	RefreshTokenExpiresIn int    `json:"refreshTokenExpiresIn"`
+	TokenType             string `json:"tokenType"`
+}
+
 type User struct {
 	Id        int
 	PublicId  string

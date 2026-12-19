@@ -63,5 +63,19 @@ func (c Controller) SelectRole(ctx fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
 
+func (c Controller) SignIn(ctx fiber.Ctx) error {
+	var req SignInRequest
+	if err := shared.ReadRequestBody(ctx, &req); err != nil {
+		return err
+	}
+
+	res, err := c.Service.SignIn(ctx.Context(), req)
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+
 
 

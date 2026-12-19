@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ferdian3456/mandorku-be/shared"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
@@ -216,26 +217,51 @@ func (r Repository) Register(ctx context.Context, user User) error {
 	return nil
 }
 
-func (r Repository) SetAccessToken(ctx context.Context, accessToken string,userUUID string) error {
-	accessTokenKey := fmt.Sprintf("auth:access_token:%s", shared.HashSHA256(accessToken))
+var createSessionScript = redis.NewScript(`
+local old = redis.call('HMGET', KEYS[1], 'access_key', 'refresh_key')
+if old[1] then redis.call('DEL', old[1]) end
+if old[2] then redis.call('DEL', old[2]) end
+redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
+redis.call('SET', KEYS[3], ARGV[1], 'EX', ARGV[3])
+redis.call('HSET', KEYS[1], 'access_key', KEYS[2], 'refresh_key', KEYS[3])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1
+`)
 
-	err := r.Redis.Set(ctx, accessTokenKey, userUUID, AccessTokenDuration).Err()
+// CreateSession stores a new token pair and revokes the user's previous one (single session).
+func (r Repository) CreateSession(ctx context.Context, userUUID string, accessToken string, refreshToken string) error {
+	userSessionKey := fmt.Sprintf("auth:user_session:%s", userUUID)
+	accessTokenKey := fmt.Sprintf("auth:access_token:%s", shared.HashSHA256(accessToken))
+	refreshTokenKey := fmt.Sprintf("auth:refresh_token:%s", shared.HashSHA256(refreshToken))
+
+	err := createSessionScript.Run(ctx, r.Redis,
+		[]string{userSessionKey, accessTokenKey, refreshTokenKey},
+		userUUID, int(AccessTokenDuration.Seconds()), int(RefreshTokenDuration.Seconds()),
+	).Err()
 	if err != nil {
-		return shared.Internal("Failed to set access token in cache", err)
+		return shared.Internal("Failed to create session in cache", err)
 	}
 
 	return nil
 }
 
-func (r Repository) SetRefreshToken(ctx context.Context, refreshToken string,userUUID string) error {
-	refreshTokenKey := fmt.Sprintf("auth:refresh_token:%s", shared.HashSHA256(refreshToken))
+func (r Repository) GetUserAuthByEmail(ctx context.Context, email string) (string, string, error) {
+	query := `SELECT public_id, password FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1`
 
-	err := r.Redis.Set(ctx, refreshTokenKey, userUUID, RefreshTokenDuration).Err()
+	var id, passwordHash string
+	err := r.Pg.QueryRow(ctx, query, email).Scan(&id, &passwordHash)
 	if err != nil {
-		return shared.Internal("Failed to set refresh token in cache", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", shared.NotFound(shared.FieldError{
+				Field: "email",
+				Code: shared.ERR_NOT_FOUND_CODE,
+			})
+		}
+
+		return "", "", shared.Internal("Failed to get user auth by email", err)
 	}
 
-	return nil
+	return id, passwordHash, nil
 }
 
 

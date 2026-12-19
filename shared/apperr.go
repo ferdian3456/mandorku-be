@@ -59,8 +59,8 @@ func Unauthorized(code string, message string) *AppError {
 	}
 }
 
-func NotFound() *AppError {
-	return &AppError{Status: http.StatusNotFound, Message: ERR_NOT_FOUND_MESSAGE, Origin: origin(2)}
+func NotFound(errs ...FieldError) *AppError {
+	return &AppError{Status: http.StatusNotFound, Message: ERR_NOT_FOUND_MESSAGE, Errors: errs, Origin: origin(2)}
 }
 
 func Conflict(errs ...FieldError) *AppError {
