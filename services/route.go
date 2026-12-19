@@ -40,5 +40,7 @@ func RegisterRoutes(app fiber.Router, r *Registry, d Deps){
 		return fiberCtx.JSON(health)
 	})
 
-	api.Get("/test-hello-world", r.Auth.TestHelloWorld)
+	api.Get("/test-success", r.Auth.TestSuccess)
+	api.Get("/test-fail", r.Auth.TestFail)
+	api.Get("/test-panic", r.Auth.TestPanic)
 }

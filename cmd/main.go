@@ -10,6 +10,8 @@ import (
 	"github.com/ferdian3456/mandorku-be/services"
 	"github.com/ferdian3456/mandorku-be/shared"
 	"github.com/gofiber/fiber/v3"
+	fiberrecover "github.com/gofiber/fiber/v3/middleware/recover"
+	"github.com/gofiber/fiber/v3/middleware/requestid"
 	"go.uber.org/zap"
 )
 
@@ -26,6 +28,11 @@ func main() {
 	initCancel()
 
 	app := shared.NewFiber()
+	app.Use(requestid.New())
+	app.Use(shared.RequestLoggerMiddleware(log))
+	app.Use(fiberrecover.New(fiberrecover.Config{
+		PanicHandler: shared.PanicHandler},
+	))
 
 	deps := services.Deps{Pg: pg, Redis: rds, S3: s3, Config: koanf, Log: log}
 	registry := services.Wire(deps)

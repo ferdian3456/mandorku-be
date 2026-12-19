@@ -33,6 +33,7 @@ func NewFiber() *fiber.App{
 		ReduceMemoryUsage: true,
 		JSONEncoder:       sonic.Marshal,
 		JSONDecoder:       sonic.Unmarshal,
+		ErrorHandler:      NewErrorHandler(),
 	})
 
 	return app
@@ -167,6 +168,9 @@ func NewZap(config *koanf.Koanf) *zap.Logger {
 	encCfg := zap.NewProductionEncoderConfig()
 	encCfg.TimeKey = "timestamp"
 	encCfg.EncodeTime = zapcore.ISO8601TimeEncoder
+	encCfg.EncodeDuration = func(d time.Duration, e zapcore.PrimitiveArrayEncoder) {
+		e.AppendFloat64(float64(d.Microseconds()) / 1000)
+	}
 
 	core := zapcore.NewCore(zapcore.NewJSONEncoder(encCfg), zapcore.AddSync(os.Stdout), level)
 	z := zap.New(core, zap.AddCaller())

@@ -21,8 +21,34 @@ func NewController(service *Service, log *zap.Logger, config *koanf.Koanf) *Cont
 	}
 }
 
-func (c Controller) TestHelloWorld(ctx fiber.Ctx) error {
-	return shared.SendSuccessResponseWithData(ctx, fiber.Map{
-		"Message": c.Service.TestHelloWorld(),
-	})
+func (c Controller) TestSuccess(ctx fiber.Ctx) error {
+	res, err := c.Service.TestSuccess(ctx.Context())
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+
+func (c Controller) TestFail(ctx fiber.Ctx) error {
+	var req TestFailRequest
+	if err := shared.ReadRequestBody(ctx, &req); err != nil {
+		return err
+	}
+
+	res, err := c.Service.TestFail(ctx.Context(), req)
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+
+func (c Controller) TestPanic(ctx fiber.Ctx) error {
+	res, err := c.Service.TestPanic(ctx.Context())
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
