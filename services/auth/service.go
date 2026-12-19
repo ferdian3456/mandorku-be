@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"fmt"
 	"text/template"
 	"time"
 	"uuid"
@@ -79,13 +80,13 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 
 	otpHash := shared.HashSHA256(otp)
 	sessionId := uuid.NewV4().String()
-	otpExpiresAt := time.Now().Add(5 * time.Minute).Unix()
+	otpExpiresAt := time.Now().Add(OTPExpiresDuration).Unix()
 
 	res.SessionId= sessionId
 	res.OtpExpiresAt = otpExpiresAt
 
 	var tmpl *template.Template
-	tmpl, err = template.ParseFS(shared.TemplateFS, "template/otp.html")
+	tmpl, err = template.ParseFS(shared.TemplateFS, "template/registration.html")
 	if err != nil {
 		return res,  shared.Internal("Failed to parse template otp", err)
 	}
@@ -127,34 +128,85 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 		return res, err
 	}
 
-	otp, err := s.Repository.GetOTPSignupSessionData(ctx, req.SessionId)
-	if err != nil {
-		return res, err
-	}
+	if req.Type == "register" {
+		otp, err := s.Repository.GetOTPSignupSessionData(ctx, req.SessionId)
+		if err != nil {
+			return res, err
+		}
 
-	if otp.Step != "" && otp.Step != SignupStepStart {
-		return res, shared.BadRequest(shared.FieldError{Field: "sessionId", Code: shared.ERR_INVALID_STEP_CODE})
-	}
+		if otp.Step != "" && otp.Step != SignupStepStart {
+			return res, shared.BadRequest(shared.FieldError{Field: "sessionId", Code: shared.ERR_INVALID_STEP_CODE})
+		}
 
-	if otp.OTP == "" || time.Now().Unix() > otp.ExpiresAt {
-		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
-	}
-	if subtle.ConstantTimeCompare([]byte(otp.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
-		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_NOT_MATCH_CODE})
-	}
+		if otp.OTP == "" || time.Now().Unix() > otp.ExpiresAt {
+			return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
+		}
 
-	err = s.Repository.DeleteOTPState(ctx, req.SessionId)
-	if err != nil {
-		return res,err
-	}
+		if subtle.ConstantTimeCompare([]byte(otp.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
+			return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_NOT_MATCH_CODE})
+		}
 
-	verifiedAt := time.Now().UTC().Unix()
-	err = s.Repository.SetVerificationOTPState(ctx, req.SessionId, verifiedAt)
-	if err != nil {
-		return res,err
-	}
+		err = s.Repository.DeleteOTPState(ctx, req.SessionId)
+		if err != nil {
+			return res,err
+		}
 
-	res.NextStep = SignupStepSelectRole
+		verifiedAt := time.Now().UTC().Unix()
+		err = s.Repository.SetVerificationOTPState(ctx, req.SessionId, verifiedAt)
+		if err != nil {
+			return res,err
+		}
+
+		res.NextStep = SignupStepSelectRole
+	} else if req.Type == "forgot_password" {
+		session, err := s.Repository.GetForgotPasswordStatus(ctx, req.SessionId)
+		if err != nil {
+			return res, err
+		}
+
+		if session == nil {
+			return res, shared.NotFound(shared.FieldError{
+				Field: "sessionId",
+				Code: shared.ERR_NOT_FOUND_CODE,
+			})
+		}
+
+		if session.Status == "verified" {
+			return res, shared.BadRequest(shared.FieldError{
+				Field: "sessionId",
+				Code: shared.ERR_INVALID_STEP_CODE,
+			})
+		}
+
+		if time.Now().Unix() > session.ExpiresAt {
+			fmt.Println("session expires at: ", session.ExpiresAt)
+			return res,shared.BadRequest(shared.FieldError{
+				Field: "otp",
+				Code: shared.ERR_EXPIRED_CODE,
+			})
+		}
+
+		if subtle.ConstantTimeCompare([]byte(session.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
+			return res,shared.BadRequest(shared.FieldError{
+				Field: "otp",
+				Code: shared.ERR_NOT_MATCH_CODE,
+			})
+		}
+
+		err = s.Repository.DeletePasswordOTPState(ctx, req.SessionId)
+		if err != nil {
+			return res,err
+		}
+
+		verifiedAt := time.Now().UTC().Unix()
+		status := "verified"
+		err = s.Repository.SetPasswordVerificationOTPState(ctx, req.SessionId, verifiedAt, status)
+		if err != nil {
+			return res,err
+		}
+
+		res.NextStep = "create_password"
+	}
 
 	return res, nil
 }
@@ -259,4 +311,58 @@ func (s Service) SignIn(ctx context.Context, req SignInRequest) (SignInResponse,
 	return res, nil
 }
 
+func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) (ForgotPasswordResponse,error) {
+	res := ForgotPasswordResponse{}
 
+	err := shared.Validate(req)
+	if err != nil {
+		return res,err
+	}
+
+	userId, err := s.Repository.GetUserIdByEmail(ctx, req.Email)
+	if err != nil {
+		return res,err
+	}
+
+	otp, err := shared.GenerateOTP()
+	if err != nil {
+		return res, shared.Internal("Failed to generate otp", err)
+	}
+
+	otpHash := shared.HashSHA256(otp)
+	otpExpiresIn := int(OTPExpiresDuration.Seconds())
+	otpExpiresAt := time.Now().Add(OTPExpiresDuration).Unix()
+	forgotPasswordSession := uuid.NewV4().String()
+
+	var tmpl *template.Template
+	tmpl, err = template.ParseFS(shared.TemplateFS, "template/forgot_password.html")
+	if err != nil {
+		return res,  shared.Internal("Failed to parse template otp", err)
+	}
+
+	var bodyBuf bytes.Buffer
+	err = tmpl.Execute(&bodyBuf, OTPTemplateData{OTP: otp, ExpiresIn: 5})
+	if err != nil {
+		return res,  shared.Internal("Failed to execute template otp", err)
+	}
+
+	smtpHost := s.Config.String("SMTP_HOST")
+	smtpPort := s.Config.Int("SMTP_PORT")
+	senderName := s.Config.String("SENDER_NAME")
+	senderEmail := s.Config.String("SENDER_EMAIL")
+	senderPassword := s.Config.String("SENDER_PASSWORD")
+	err = shared.SendEmail(ctx,smtpHost, smtpPort, senderName, senderEmail, senderPassword, req.Email, "Forgot Password OTP Verification Code", bodyBuf.String())
+	if err != nil {
+		return res,  shared.Internal("Failed to send email", err)
+	}
+
+	err = s.Repository.SetForgotPasswordSession(ctx, forgotPasswordSession, otpHash, otpExpiresAt, userId, )
+	if err != nil {
+		return res, err
+	}
+
+	res.SessionId = forgotPasswordSession
+	res.OTPExpiresIn = otpExpiresIn
+
+	return res, nil
+}

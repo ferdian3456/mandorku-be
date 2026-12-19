@@ -45,4 +45,5 @@ func RegisterRoutes(app fiber.Router, r *Registry, d Deps){
 	authGroup.Post("/signup/verify-otp", r.Auth.VerifyOTP)
 	authGroup.Post("/signup/select-role", r.Auth.SelectRole)
 	authGroup.Post("/signin", r.Auth.SignIn)
+	authGroup.Post("/forgot-password", r.Auth.ForgotPassword)
 }

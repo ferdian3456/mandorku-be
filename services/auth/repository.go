@@ -154,6 +154,31 @@ func (r Repository) DeleteOTPState(ctx context.Context,  sessionId string) error
 	return nil
 }
 
+func (r Repository) DeletePasswordOTPState(ctx context.Context,  sessionId string) error {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+
+	err := r.Redis.HDel(ctx, key, "otp", "otp_expires_at").Err()
+	if err != nil {
+		return shared.Internal("Failed to delete OTP state from cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) SetPasswordVerificationOTPState(ctx context.Context,  sessionId string, verifiedAt int64, status string) error {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+
+	err := r.Redis.HSet(ctx, key, map[string]interface{}{
+		"status":            status,
+		"otp_verified_at": verifiedAt,
+	}).Err()
+	if err != nil {
+		return shared.Internal("Failed to set verification OTP state in cache", err)
+	}
+
+	return nil
+}
+
 func (r Repository) SetVerificationOTPState(ctx context.Context,  sessionId string, verifiedAt int64) error {
 	key := fmt.Sprintf("signup:%s", sessionId)
 
@@ -264,5 +289,78 @@ func (r Repository) GetUserAuthByEmail(ctx context.Context, email string) (strin
 	return id, passwordHash, nil
 }
 
+func (r Repository) GetUserIdByEmail(ctx context.Context, email string) ( string, error) {
+	query := `SELECT public_id FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1`
+
+	var userId string
+	err := r.Pg.QueryRow(ctx, query, email).Scan(&userId)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", shared.NotFound(shared.FieldError{
+				Field: "email",
+				Code: shared.ERR_NOT_FOUND_CODE,
+			})
+		}
+
+		return "", shared.Internal("Failed to get user auth by email", err)
+	}
+
+	return userId,  nil
+}
+
+
+func (r Repository) SetForgotPasswordSession(ctx context.Context,  sessionId string, otp string, otpExpiresAt int64,  userId string) error {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+
+	err := r.Redis.HSet(ctx, key, map[string]interface{}{
+		"status": "unverified",
+		"userId":          userId,
+		"otp":            otp,
+		"otp_expires_at": otpExpiresAt,
+		"created_at":     time.Now().Unix(),
+	}).Err()
+	if err != nil {
+		return  shared.Internal("Failed to set forgot password session in cache", err)
+	}
+
+	err = r.Redis.Expire(ctx, key, OTPExpiresDuration).Err()
+	if err != nil {
+		return shared.Internal("Failed to set expire forgot password session in cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) GetForgotPasswordStatus(ctx context.Context, sessionId string) (*OTPForgotPaswordData, error) {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+	var session OTPForgotPaswordData
+
+	vals, err := r.Redis.HMGet(ctx, key, "status", "otp", "otp_expires_at").Result()
+	if err != nil {
+		return &session, shared.Internal("Failed to get forgot password session status in cache", err)
+	}
+
+	if vals[0] == nil && vals[1] == nil {
+		return &session, nil
+	}
+
+	if status, ok := vals[0].(string); ok {
+		session.Status = status
+	}
+
+	if otp, ok := vals[1].(string); ok {
+		session.OTP = otp
+	}
+
+	if expiresAtStr, ok := vals[2].(string); ok {
+		expiresAt, err := strconv.ParseInt(expiresAtStr, 10, 64)
+		if err != nil {
+			return &session, shared.Internal("Failed to parse otp expires at", err)
+		}
+		session.ExpiresAt = expiresAt
+	}
+
+	return &session, nil
+}
 
 

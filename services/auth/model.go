@@ -12,6 +12,7 @@ const (
 	SignupStepSelectRole = "select_role"
 	AccessTokenDuration     = 15 * time.Minute
 	RefreshTokenDuration    = 7 * 24 * time.Hour
+	OTPExpiresDuration = 5 * time.Minute
 )
 
 type StartSignupRequest struct {
@@ -33,6 +34,7 @@ type OTPTemplateData struct {
 type VerifyOTPRequest struct {
 	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
 	OTP string `json:"otp" validate:"required,notblank,len=6"`
+	Type string `json:"type" validate:"required,notblank,oneof=forgot_password register"`
 }
 
 type VerifyOTPResponse struct {
@@ -41,6 +43,12 @@ type VerifyOTPResponse struct {
 
 type OTPSignupData struct {
 	Step      string
+	OTP       string
+	ExpiresAt int64
+}
+
+type OTPForgotPaswordData struct {
+	Status      string
 	OTP       string
 	ExpiresAt int64
 }
@@ -82,6 +90,15 @@ type SignInResponse struct {
 	RefreshToken          string `json:"refreshToken"`
 	RefreshTokenExpiresIn int    `json:"refreshTokenExpiresIn"`
 	TokenType             string `json:"tokenType"`
+}
+
+type ForgotPasswordRequest struct {
+	Email string `json:"email" validate:"required,notblank,min=10,max=255"`
+}
+
+type ForgotPasswordResponse struct {
+	SessionId string `json:"sessionId"`
+	OTPExpiresIn int `json:"otpExpiresIn"`
 }
 
 type User struct {

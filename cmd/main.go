@@ -24,7 +24,7 @@ func main() {
 	initCtx, initCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	pg := shared.NewPostgresqlPool(initCtx, koanf, log)
 	rds := shared.NewRedisClient(initCtx, koanf, log)
-	s3 := shared.NewMinioClient(initCtx, koanf, log)
+	s3 := shared.NewS3Client(initCtx, koanf, log)
 	initCancel()
 
 	app := shared.NewFiber()

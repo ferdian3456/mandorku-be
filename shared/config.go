@@ -125,7 +125,7 @@ func NewRedisClient(ctx context.Context, config *koanf.Koanf, log *zap.Logger) *
 	return rdb
 }
 
-func NewMinioClient(ctx context.Context,config *koanf.Koanf, log *zap.Logger) *minio.Client {
+func NewS3Client(ctx context.Context,config *koanf.Koanf, log *zap.Logger) *minio.Client {
 	s3Endpoint := config.String("S3_ENDPOINT")
 	rustfsAccessKey := config.String("RUSTFS_ACCESS_KEY")
 	rustfsSecretKey := config.String("RUSTFS_SECRET_KEY")
@@ -139,7 +139,7 @@ func NewMinioClient(ctx context.Context,config *koanf.Koanf, log *zap.Logger) *m
 		Region: s3Region,
 	})
 	if err != nil {
-		log.Fatal("Failed to create minio client", zap.Error(err))
+		log.Fatal("Failed to create s3 client", zap.Error(err))
 	}
 
 	err = mc.MakeBucket(ctx, s3BucketName, minio.MakeBucketOptions{Region: s3Region})
@@ -147,13 +147,20 @@ func NewMinioClient(ctx context.Context,config *koanf.Koanf, log *zap.Logger) *m
 		// Check to see if we already own this bucket (which happens if you run this twice)
 		exists, errBucketExists := mc.BucketExists(ctx, s3BucketName)
 		if errBucketExists == nil && exists {
-			log.Info("MinIO bucket already exists", zap.String("bucket", s3BucketName))
+			log.Info("S3 bucket already exists", zap.String("bucket", s3BucketName))
 		} else {
-			log.Fatal("Failed to create minio bucket", zap.Error(err), zap.String("bucket", s3BucketName))
+			log.Fatal("Failed to create S3 bucket", zap.Error(err), zap.String("bucket", s3BucketName))
 		}
 	} else {
-		log.Info("Successfully created minio bucket", zap.String("bucket", s3BucketName))
+		log.Info("Successfully created S3 bucket", zap.String("bucket", s3BucketName))
 	}
+
+	log.Info("S3 client initialized",
+			 zap.String("s3_endpoint", s3Endpoint),
+			 zap.String("bucket", s3BucketName),
+			 zap.String("s3_region", s3Region),
+			 zap.Bool("s3_use_ssl", s3UseSSL),
+	)
 
 	return mc
 }
