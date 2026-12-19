@@ -21,22 +21,13 @@ func NewController(service *Service, log *zap.Logger, config *koanf.Koanf) *Cont
 	}
 }
 
-func (c Controller) TestSuccess(ctx fiber.Ctx) error {
-	res, err := c.Service.TestSuccess(ctx.Context())
-	if err != nil {
-		return err
-	}
-
-	return ctx.Status(fiber.StatusCreated).JSON(res)
-}
-
-func (c Controller) TestFail(ctx fiber.Ctx) error {
-	var req TestFailRequest
+func (c Controller) StartSignup(ctx fiber.Ctx) error {
+	var req StartSignupRequest
 	if err := shared.ReadRequestBody(ctx, &req); err != nil {
 		return err
 	}
 
-	res, err := c.Service.TestFail(ctx.Context(), req)
+	res, err := c.Service.StartSignup(ctx.Context(), req)
 	if err != nil {
 		return err
 	}
@@ -44,11 +35,3 @@ func (c Controller) TestFail(ctx fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
 
-func (c Controller) TestPanic(ctx fiber.Ctx) error {
-	res, err := c.Service.TestPanic(ctx.Context())
-	if err != nil {
-		return err
-	}
-
-	return ctx.Status(fiber.StatusCreated).JSON(res)
-}

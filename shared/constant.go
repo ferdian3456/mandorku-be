@@ -4,6 +4,7 @@ const (
 	ERR_VALIDATION_MESSAGE            = "Validation failed."
 	ERR_MALFORMED_REQUEST_MESSAGE     = "The request is invalid or malformed."
 	ERR_NOT_FOUND_MESSAGE             = "Resource not found."
+	ERR_CONFLICT_MESSAGE              = "Resource already exists."
 	ERR_INTERNAL_SERVER_ERROR_MESSAGE = "Something went wrong. If the problem persists, please contact support."
 )
 
@@ -17,6 +18,7 @@ const (
 	ERR_INVALID_FORMAT_CODE = "INVALID_FORMAT"
 	ERR_INVALID_VALUE_CODE  = "INVALID_VALUE"
 	ERR_TOKEN_INVALID_CODE  = "TOKEN_INVALID"
+	ERR_ALREADY_EXISTS_CODE = "ALREADY_EXISTS"
 )
 
 const FIELD_AUTHORIZATION = "authorization"

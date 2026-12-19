@@ -63,6 +63,10 @@ func NotFound() *AppError {
 	return &AppError{Status: http.StatusNotFound, Message: ERR_NOT_FOUND_MESSAGE, Origin: origin(2)}
 }
 
+func Conflict(errs ...FieldError) *AppError {
+	return &AppError{Status: http.StatusConflict, Message: ERR_CONFLICT_MESSAGE, Errors: errs, Origin: origin(2)}
+}
+
 func NewErrorHandler() fiber.ErrorHandler {
 	return func(c fiber.Ctx, err error) error {
 		body := ErrorResponse{RequestID: requestid.FromContext(c)}

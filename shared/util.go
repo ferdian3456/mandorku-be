@@ -1,15 +1,22 @@
 package shared
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/go-playground/validator/v10/non-standard/validators"
 	"github.com/gofiber/fiber/v3"
+	"github.com/wneessen/go-mail"
 )
 
 func ReadRequestBody(ctx fiber.Ctx, out any) error {
@@ -19,9 +26,62 @@ func ReadRequestBody(ctx fiber.Ctx, out any) error {
 	return nil
 }
 
-func SendSuccessResponseWithData(ctx fiber.Ctx, data interface{}) error {
-	return ctx.Status(fiber.StatusOK).JSON(data)
+func GenerateOTP() (string, error) {
+	const digits = "0123456789"
+	const length = 6
+
+	b := make([]byte, length)
+	_, err := rand.Read(b)
+	if err != nil {
+		return "", err
+	}
+
+	for i := range b {
+		b[i] = digits[b[i]%10]
+	}
+
+	return string(b), nil
 }
+
+func HashSHA256(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+func SendEmail(ctx context.Context, host string, port int, senderName string, senderEmail string, senderPassowrd string, receiverEmail string, subject string, body string) error {
+	msg := mail.NewMsg()
+	if err := msg.FromFormat(senderName, senderEmail); err != nil {
+		return err
+	}
+	if err := msg.To(receiverEmail); err != nil {
+		return err
+	}
+	msg.Subject(subject)
+	msg.SetBodyString(mail.TypeTextHTML, body)
+
+	client, err := mail.NewClient(host,
+	  mail.WithPort(port),
+	  mail.WithTLSPolicy(mail.TLSMandatory),
+	  mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover),
+	  mail.WithUsername(senderEmail),
+	  mail.WithPassword(senderPassowrd),
+	  mail.WithTimeout(10*time.Second),
+    )
+
+	if err != nil {
+		return err
+	}
+
+	err = client.DialAndSendWithContext(ctx, msg)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+//go:embed template/*.html
+var TemplateFS embed.FS
 
 var validate = func() *validator.Validate {
 	v := validator.New(validator.WithRequiredStructEnabled())
