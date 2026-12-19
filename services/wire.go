@@ -10,18 +10,18 @@ import (
 )
 
 type Deps struct {
-	Pg *pgxpool.Pool
-	Redis *redis.Client
-	S3 *minio.Client
+	Pg     *pgxpool.Pool
+	Redis  *redis.Client
+	S3     *minio.Client
 	Config *koanf.Koanf
-	Log *zap.Logger
+	Log    *zap.Logger
 }
 
 type Registry struct {
 	Auth *auth.Controller
 }
 
-func Wire(d Deps) *Registry{
+func Wire(d Deps) *Registry {
 	autbRepository := auth.NewRepository(d.Pg, d.Redis, d.S3, d.Log)
 	authService := auth.NewService(autbRepository, d.Log, d.Config)
 	authController := auth.NewController(authService, d.Log, d.Config)

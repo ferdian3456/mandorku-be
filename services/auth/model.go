@@ -7,23 +7,23 @@ import (
 )
 
 const (
-	SignupStepStart       = "start_signup"
-	SignupStepVerifyOTP = "verify_otp"
+	SignupStepStart      = "start_signup"
+	SignupStepVerifyOTP  = "verify_otp"
 	SignupStepSelectRole = "select_role"
-	AccessTokenDuration     = 15 * time.Minute
-	RefreshTokenDuration    = 7 * 24 * time.Hour
-	OTPExpiresDuration = 5 * time.Minute
+	AccessTokenDuration  = 15 * time.Minute
+	RefreshTokenDuration = 7 * 24 * time.Hour
+	OTPExpiresDuration   = 5 * time.Minute
 )
 
 type StartSignupRequest struct {
 	Fullname string `json:"fullname" validate:"required,notblank,min=10,max=255"`
-	Email string `json:"email" validate:"required,notblank,min=10,max=255"`
+	Email    string `json:"email" validate:"required,notblank,min=10,max=255"`
 	Password string `json:"password" validate:"required,notblank,min=5,max=20"`
 }
 
 type StartSignupResponse struct {
-	SessionId string `json:"sessionId"`
-	OtpExpiresAt int64 `json:"otpExpiresAt"`
+	SessionId    string `json:"sessionId"`
+	OtpExpiresAt int64  `json:"otpExpiresAt"`
 }
 
 type OTPTemplateData struct {
@@ -33,8 +33,8 @@ type OTPTemplateData struct {
 
 type VerifyOTPRequest struct {
 	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
-	OTP string `json:"otp" validate:"required,notblank,len=6"`
-	Type string `json:"type" validate:"required,notblank,oneof=forgot_password register"`
+	OTP       string `json:"otp" validate:"required,notblank,len=6"`
+	Type      string `json:"type" validate:"required,notblank,oneof=forgot_password register"`
 }
 
 type VerifyOTPResponse struct {
@@ -48,39 +48,39 @@ type OTPSignupData struct {
 }
 
 type OTPForgotPaswordData struct {
-	Status      string
+	Status    string
 	OTP       string
 	ExpiresAt int64
 }
 
 type SelectRoleRequest struct {
 	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
-	Role string `json:"role" validate:"required,notblank,oneof=owner foreman"`
+	Role      string `json:"role" validate:"required,notblank,oneof=owner foreman"`
 }
 
 type SelectRoleResponse struct {
-	UserId  string `json:"userId"`
-	Fullname string `json:"fullname"`
-	Email     string `json:"email"`
-	Settings  sonic.NoCopyRawMessage `json:"settings"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	AccessToken           string `json:"accessToken"`
-	AccessTokenExpiresIn  int    `json:"accessTokenExpiresIn"`
-	RefreshToken          string `json:"refreshToken"`
-	RefreshTokenExpiresIn int    `json:"refreshTokenExpiresIn"`
-	TokenType             string `json:"tokenType"`
+	UserId                string                 `json:"userId"`
+	Fullname              string                 `json:"fullname"`
+	Email                 string                 `json:"email"`
+	Settings              sonic.NoCopyRawMessage `json:"settings"`
+	CreatedAt             time.Time              `json:"createdAt"`
+	UpdatedAt             time.Time              `json:"updatedAt"`
+	AccessToken           string                 `json:"accessToken"`
+	AccessTokenExpiresIn  int                    `json:"accessTokenExpiresIn"`
+	RefreshToken          string                 `json:"refreshToken"`
+	RefreshTokenExpiresIn int                    `json:"refreshTokenExpiresIn"`
+	TokenType             string                 `json:"tokenType"`
 }
 
 type SignupSessionData struct {
-	Step      string
-	Email string
+	Step     string
+	Email    string
 	Password string
 	Fullname string
 }
 
 type SignInRequest struct {
-	Email string `json:"email" validate:"required,notblank,min=10,max=255"`
+	Email    string `json:"email" validate:"required,notblank,min=10,max=255"`
 	Password string `json:"password" validate:"required,notblank,min=5,max=20"`
 }
 
@@ -97,13 +97,13 @@ type ForgotPasswordRequest struct {
 }
 
 type ForgotPasswordResponse struct {
-	SessionId string `json:"sessionId"`
-	OTPExpiresIn int `json:"otpExpiresIn"`
+	SessionId    string `json:"sessionId"`
+	OTPExpiresIn int    `json:"otpExpiresIn"`
 }
 
 type CreatePasswordRequest struct {
 	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
-	Password string `json:"password" validate:"required,notblank,min=5,max=20"`
+	Password  string `json:"password" validate:"required,notblank,min=5,max=20"`
 }
 
 type ForgotPasswordStatusData struct {
@@ -121,15 +121,15 @@ type GetSignupStepRequest struct {
 
 type GetSignupStepResponse struct {
 	SessionId string `json:"sessionId"`
-	Step string `json:"status"`
+	Step      string `json:"status"`
 }
 
 type User struct {
 	Id        int
 	PublicId  string
-	Fullname string
+	Fullname  string
 	Email     string
-	Role string 
+	Role      string
 	Password  string
 	Settings  []byte
 	CreatedAt time.Time

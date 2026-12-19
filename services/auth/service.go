@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
-	"fmt"
 	"text/template"
 	"time"
 	"uuid"
@@ -17,19 +16,19 @@ import (
 
 type Service struct {
 	Repository *Repository
-	Log *zap.Logger
-	Config *koanf.Koanf
+	Log        *zap.Logger
+	Config     *koanf.Koanf
 }
 
 func NewService(repository *Repository, log *zap.Logger, config *koanf.Koanf) *Service {
 	return &Service{
 		Repository: repository,
-		Log: log,
-		Config: config,
+		Log:        log,
+		Config:     config,
 	}
 }
 
-func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (StartSignupResponse, error)  {
+func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (StartSignupResponse, error) {
 	var res StartSignupResponse
 
 	err := shared.Validate(req)
@@ -50,7 +49,7 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	if exists {
 		return res, shared.Conflict(shared.FieldError{
 			Field: "email", Code: shared.ERR_ALREADY_EXISTS_CODE},
-	   )
+		)
 	}
 
 	var sessionExists bool
@@ -82,19 +81,19 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	sessionId := uuid.NewV4().String()
 	otpExpiresAt := time.Now().Add(OTPExpiresDuration).Unix()
 
-	res.SessionId= sessionId
+	res.SessionId = sessionId
 	res.OtpExpiresAt = otpExpiresAt
 
 	var tmpl *template.Template
 	tmpl, err = template.ParseFS(shared.TemplateFS, "template/registration.html")
 	if err != nil {
-		return res,  shared.Internal("Failed to parse template otp", err)
+		return res, shared.Internal("Failed to parse template otp", err)
 	}
 
 	var bodyBuf bytes.Buffer
 	err = tmpl.Execute(&bodyBuf, OTPTemplateData{OTP: otp, ExpiresIn: 5})
 	if err != nil {
-		return res,  shared.Internal("Failed to execute template otp", err)
+		return res, shared.Internal("Failed to execute template otp", err)
 	}
 
 	smtpHost := s.Config.String("SMTP_HOST")
@@ -102,12 +101,12 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	senderName := s.Config.String("SENDER_NAME")
 	senderEmail := s.Config.String("SENDER_EMAIL")
 	senderPassword := s.Config.String("SENDER_PASSWORD")
-	err = shared.SendEmail(ctx,smtpHost, smtpPort, senderName, senderEmail, senderPassword, req.Email, "Register OTP Verification Code", bodyBuf.String())
+	err = shared.SendEmail(ctx, smtpHost, smtpPort, senderName, senderEmail, senderPassword, req.Email, "Register OTP Verification Code", bodyBuf.String())
 	if err != nil {
-		return res,  shared.Internal("Failed to send email", err)
+		return res, shared.Internal("Failed to send email", err)
 	}
 
-	err = s.Repository.SetSignupSession(ctx, sessionId, req.Email, string(hashedPassword),req.Fullname,otpHash, otpExpiresAt)
+	err = s.Repository.SetSignupSession(ctx, sessionId, req.Email, string(hashedPassword), req.Fullname, otpHash, otpExpiresAt)
 	if err != nil {
 		return res, err
 	}
@@ -120,7 +119,7 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	return res, nil
 }
 
-func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTPResponse, error){
+func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTPResponse, error) {
 	res := VerifyOTPResponse{}
 
 	err := shared.Validate(req)
@@ -134,27 +133,31 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 			return res, err
 		}
 
-		if otp.Step != "" && otp.Step != SignupStepStart {
+		if otp.Step == "" {
+			return res, shared.NotFound(shared.FieldError{Field: "sessionId", Code: shared.ERR_NOT_FOUND_CODE})
+		}
+
+		if otp.Step != SignupStepStart {
 			return res, shared.BadRequest(shared.FieldError{Field: "sessionId", Code: shared.ERR_INVALID_STEP_CODE})
 		}
 
 		if otp.OTP == "" || time.Now().Unix() > otp.ExpiresAt {
-			return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
+			return res, shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
 		}
 
 		if subtle.ConstantTimeCompare([]byte(otp.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
-			return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_NOT_MATCH_CODE})
+			return res, shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_NOT_MATCH_CODE})
 		}
 
 		err = s.Repository.DeleteOTPState(ctx, req.SessionId)
 		if err != nil {
-			return res,err
+			return res, err
 		}
 
 		verifiedAt := time.Now().UTC().Unix()
 		err = s.Repository.SetVerificationOTPState(ctx, req.SessionId, verifiedAt)
 		if err != nil {
-			return res,err
+			return res, err
 		}
 
 		res.NextStep = SignupStepSelectRole
@@ -167,42 +170,41 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 		if session == nil {
 			return res, shared.NotFound(shared.FieldError{
 				Field: "sessionId",
-				Code: shared.ERR_NOT_FOUND_CODE,
+				Code:  shared.ERR_NOT_FOUND_CODE,
 			})
 		}
 
 		if session.Status == "verified" {
 			return res, shared.BadRequest(shared.FieldError{
 				Field: "sessionId",
-				Code: shared.ERR_INVALID_STEP_CODE,
+				Code:  shared.ERR_INVALID_STEP_CODE,
 			})
 		}
 
 		if time.Now().Unix() > session.ExpiresAt {
-			fmt.Println("session expires at: ", session.ExpiresAt)
-			return res,shared.BadRequest(shared.FieldError{
+			return res, shared.BadRequest(shared.FieldError{
 				Field: "otp",
-				Code: shared.ERR_EXPIRED_CODE,
+				Code:  shared.ERR_EXPIRED_CODE,
 			})
 		}
 
 		if subtle.ConstantTimeCompare([]byte(session.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
-			return res,shared.BadRequest(shared.FieldError{
+			return res, shared.BadRequest(shared.FieldError{
 				Field: "otp",
-				Code: shared.ERR_NOT_MATCH_CODE,
+				Code:  shared.ERR_NOT_MATCH_CODE,
 			})
 		}
 
 		err = s.Repository.DeletePasswordOTPState(ctx, req.SessionId)
 		if err != nil {
-			return res,err
+			return res, err
 		}
 
 		verifiedAt := time.Now().UTC().Unix()
 		status := "verified"
 		err = s.Repository.SetPasswordVerificationOTPState(ctx, req.SessionId, verifiedAt, status)
 		if err != nil {
-			return res,err
+			return res, err
 		}
 
 		res.NextStep = "create_password"
@@ -211,7 +213,7 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 	return res, nil
 }
 
-func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectRoleResponse,error) {
+func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectRoleResponse, error) {
 	res := SelectRoleResponse{}
 
 	err := shared.Validate(req)
@@ -225,20 +227,20 @@ func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectR
 	}
 
 	if session == nil || session.Step != SignupStepSelectRole {
-		return res,  shared.BadRequest(shared.FieldError{
+		return res, shared.BadRequest(shared.FieldError{
 			Field: "sessionId",
-			Code: shared.ERR_INVALID_STEP_CODE,
+			Code:  shared.ERR_INVALID_STEP_CODE,
 		})
 	}
 
 	userUUID := uuid.NewV4().String()
 	now := time.Now()
 	user := User{
-		PublicId: userUUID,
-		Fullname: session.Fullname,
-		Email: session.Email,
-		Role: req.Role,
-		Password: session.Password,
+		PublicId:  userUUID,
+		Fullname:  session.Fullname,
+		Email:     session.Email,
+		Role:      req.Role,
+		Password:  session.Password,
 		CreatedAt: now,
 		UpdatedAt: now,
 		CreatedBy: userUUID,
@@ -247,10 +249,10 @@ func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectR
 
 	err = s.Repository.Register(ctx, user)
 	if err != nil {
-		return res,err
+		return res, err
 	}
 
-	accessToken :=  uuid.NewV4().String()
+	accessToken := uuid.NewV4().String()
 	refreshToken := uuid.NewV4().String()
 
 	err = s.Repository.CreateSession(ctx, userUUID, accessToken, refreshToken)
@@ -287,7 +289,7 @@ func (s Service) SignIn(ctx context.Context, req SignInRequest) (SignInResponse,
 
 	err := shared.Validate(req)
 	if err != nil {
-		return res,err
+		return res, err
 	}
 
 	var userUUID, passwordHash string
@@ -300,11 +302,11 @@ func (s Service) SignIn(ctx context.Context, req SignInRequest) (SignInResponse,
 	if err != nil {
 		return res, shared.BadRequest(shared.FieldError{
 			Field: "password",
-			Code: shared.ERR_NOT_MATCH_CODE,
+			Code:  shared.ERR_NOT_MATCH_CODE,
 		})
 	}
 
-	accessToken :=  uuid.NewV4().String()
+	accessToken := uuid.NewV4().String()
 	refreshToken := uuid.NewV4().String()
 
 	err = s.Repository.CreateSession(ctx, userUUID, accessToken, refreshToken)
@@ -321,17 +323,17 @@ func (s Service) SignIn(ctx context.Context, req SignInRequest) (SignInResponse,
 	return res, nil
 }
 
-func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) (ForgotPasswordResponse,error) {
+func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) (ForgotPasswordResponse, error) {
 	res := ForgotPasswordResponse{}
 
 	err := shared.Validate(req)
 	if err != nil {
-		return res,err
+		return res, err
 	}
 
 	userId, err := s.Repository.GetUserIdByEmail(ctx, req.Email)
 	if err != nil {
-		return res,err
+		return res, err
 	}
 
 	otp, err := shared.GenerateOTP()
@@ -347,13 +349,13 @@ func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) 
 	var tmpl *template.Template
 	tmpl, err = template.ParseFS(shared.TemplateFS, "template/forgot_password.html")
 	if err != nil {
-		return res,  shared.Internal("Failed to parse template otp", err)
+		return res, shared.Internal("Failed to parse template otp", err)
 	}
 
 	var bodyBuf bytes.Buffer
 	err = tmpl.Execute(&bodyBuf, OTPTemplateData{OTP: otp, ExpiresIn: 5})
 	if err != nil {
-		return res,  shared.Internal("Failed to execute template otp", err)
+		return res, shared.Internal("Failed to execute template otp", err)
 	}
 
 	smtpHost := s.Config.String("SMTP_HOST")
@@ -361,12 +363,12 @@ func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) 
 	senderName := s.Config.String("SENDER_NAME")
 	senderEmail := s.Config.String("SENDER_EMAIL")
 	senderPassword := s.Config.String("SENDER_PASSWORD")
-	err = shared.SendEmail(ctx,smtpHost, smtpPort, senderName, senderEmail, senderPassword, req.Email, "Forgot Password OTP Verification Code", bodyBuf.String())
+	err = shared.SendEmail(ctx, smtpHost, smtpPort, senderName, senderEmail, senderPassword, req.Email, "Forgot Password OTP Verification Code", bodyBuf.String())
 	if err != nil {
-		return res,  shared.Internal("Failed to send email", err)
+		return res, shared.Internal("Failed to send email", err)
 	}
 
-	err = s.Repository.SetForgotPasswordSession(ctx, forgotPasswordSession, otpHash, otpExpiresAt, userId, )
+	err = s.Repository.SetForgotPasswordSession(ctx, forgotPasswordSession, otpHash, otpExpiresAt, userId)
 	if err != nil {
 		return res, err
 	}
@@ -377,7 +379,7 @@ func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) 
 	return res, nil
 }
 
-func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) (CreatePasswordResponse,error) {
+func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) (CreatePasswordResponse, error) {
 	var res CreatePasswordResponse
 
 	err := shared.Validate(req)
@@ -393,14 +395,14 @@ func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) 
 	if session == nil {
 		return res, shared.NotFound(shared.FieldError{
 			Field: "sessionId",
-			Code: shared.ERR_NOT_FOUND_CODE,
+			Code:  shared.ERR_NOT_FOUND_CODE,
 		})
 	}
 
 	if session.Status != "verified" {
 		return res, shared.BadRequest(shared.FieldError{
 			Field: "sessionId",
-			Code: shared.ERR_INVALID_STEP_CODE,
+			Code:  shared.ERR_INVALID_STEP_CODE,
 		})
 	}
 
@@ -411,9 +413,9 @@ func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) 
 
 	err = s.Repository.UpdatePassword(ctx, session.UserID, string(hashedPassword))
 	if err != nil {
-		return res,err
+		return res, err
 	}
-	
+
 	err = s.Repository.DeleteForgotPasswordSession(ctx, req.SessionId)
 	if err != nil {
 		return res, err
@@ -421,10 +423,10 @@ func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) 
 
 	res.Message = "Password has been reset. Please log in with your new password."
 
-	return res,nil
+	return res, nil
 }
 
-func (s Service) GetSignupStatus(ctx context.Context, req GetSignupStepRequest) (GetSignupStepResponse,error) {
+func (s Service) GetSignupStatus(ctx context.Context, req GetSignupStepRequest) (GetSignupStepResponse, error) {
 	var res GetSignupStepResponse
 
 	err := shared.Validate(req)
@@ -440,7 +442,7 @@ func (s Service) GetSignupStatus(ctx context.Context, req GetSignupStepRequest) 
 	if step == "" {
 		return res, shared.NotFound(shared.FieldError{
 			Field: "sessionId",
-			Code: shared.ERR_NOT_FOUND_CODE,
+			Code:  shared.ERR_NOT_FOUND_CODE,
 		})
 	}
 

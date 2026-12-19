@@ -2,7 +2,7 @@ package services
 
 import "github.com/gofiber/fiber/v3"
 
-func RegisterRoutes(app fiber.Router, r *Registry, d Deps){
+func RegisterRoutes(app fiber.Router, r *Registry, d Deps) {
 	api := app.Group("/api")
 
 	api.Get("/health", func(fiberCtx fiber.Ctx) error {

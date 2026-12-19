@@ -9,15 +9,15 @@ import (
 
 type Controller struct {
 	Service *Service
-	Log *zap.Logger
-	Config *koanf.Koanf
+	Log     *zap.Logger
+	Config  *koanf.Koanf
 }
 
 func NewController(service *Service, log *zap.Logger, config *koanf.Koanf) *Controller {
 	return &Controller{
 		Service: service,
-		Log: log,
-		Config: config,
+		Log:     log,
+		Config:  config,
 	}
 }
 
@@ -118,4 +118,3 @@ func (c Controller) GetSignupStep(ctx fiber.Ctx) error {
 
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
-

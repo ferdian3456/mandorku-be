@@ -335,7 +335,7 @@ func (r Repository) GetForgotPasswordStatus(ctx context.Context, sessionId strin
 
 	vals, err := r.Redis.HMGet(ctx, key, "status", "otp", "otp_expires_at").Result()
 	if err != nil {
-		return &session, shared.Internal("Failed to get forgot password session status in cache", err)
+		return nil, shared.Internal("Failed to get forgot password session status in cache", err)
 	}
 
 	if vals[0] == nil && vals[1] == nil {

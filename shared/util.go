@@ -60,13 +60,13 @@ func SendEmail(ctx context.Context, host string, port int, senderName string, se
 	msg.SetBodyString(mail.TypeTextHTML, body)
 
 	client, err := mail.NewClient(host,
-	  mail.WithPort(port),
-	  mail.WithTLSPolicy(mail.TLSMandatory),
-	  mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover),
-	  mail.WithUsername(senderEmail),
-	  mail.WithPassword(senderPassowrd),
-	  mail.WithTimeout(10*time.Second),
-    )
+		mail.WithPort(port),
+		mail.WithTLSPolicy(mail.TLSMandatory),
+		mail.WithSMTPAuth(mail.SMTPAuthAutoDiscover),
+		mail.WithUsername(senderEmail),
+		mail.WithPassword(senderPassowrd),
+		mail.WithTimeout(10*time.Second),
+	)
 
 	if err != nil {
 		return err
