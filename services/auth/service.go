@@ -132,6 +132,10 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 		return res, err
 	}
 
+	if otp.Step != "" && otp.Step != SignupStepStart {
+		return res, shared.BadRequest(shared.FieldError{Field: "sessionId", Code: shared.ERR_INVALID_STEP_CODE})
+	}
+
 	if otp.OTP == "" || time.Now().Unix() > otp.ExpiresAt {
 		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
 	}
@@ -153,7 +157,73 @@ func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTP
 	res.NextStep = SignupStepSelectRole
 
 	return res, nil
+}
 
+func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectRoleResponse,error) {
+	res := SelectRoleResponse{}
+
+	err := shared.Validate(req)
+	if err != nil {
+		return res, err
+	}
+
+	session, err := s.Repository.GetSignupSession(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	if session == nil || session.Step != SignupStepSelectRole {
+		return res,  shared.BadRequest(shared.FieldError{
+			Field: "sessionId",
+			Code: shared.ERR_INVALID_STEP_CODE,
+		})
+	}
+
+	userUUID := uuid.NewV4().String()
+	now := time.Now()
+	user := User{
+		PublicId: userUUID,
+		Fullname: session.Fullname,
+		Email: session.Email,
+		Role: req.Role,
+		Password: session.Password,
+		CreatedAt: now,
+		UpdatedAt: now,
+		CreatedBy: userUUID,
+		UpdatedBy: userUUID,
+	}
+
+	err = s.Repository.Register(ctx, user)
+	if err != nil {
+		return res,err
+	}
+
+	accessToken :=  uuid.NewV4().String()
+	refreshToken := uuid.NewV4().String()
+
+
+	err = s.Repository.SetAccessToken(ctx, accessToken, userUUID)
+	if err != nil {
+		return res, err
+	}
+
+	err = s.Repository.SetRefreshToken(ctx, refreshToken, userUUID)
+	if err != nil {
+		return res, err
+	}
+
+	res.AccessToken = accessToken
+	res.AccessTokenExpiresIn = int(AccessTokenDuration.Seconds())
+	res.RefreshToken = refreshToken
+	res.RefreshTokenExpiresIn = int(RefreshTokenDuration.Seconds())
+	res.TokenType = "Bearer"
+	res.Email = user.Email
+	res.UserId = user.PublicId
+	res.Fullname = user.Fullname
+	res.CreatedAt = user.CreatedAt
+	res.UpdatedAt = user.UpdatedAt
+
+	return res, nil
 }
 
 

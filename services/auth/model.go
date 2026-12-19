@@ -1,11 +1,17 @@
 package auth
 
-import "time"
+import (
+	"time"
+
+	"github.com/bytedance/sonic"
+)
 
 const (
 	SignupStepStart       = "start_signup"
-	SignupStepOTPVerified = "otp_verified"
+	SignupStepVerifyOTP = "verify_otp"
 	SignupStepSelectRole = "select_role"
+	AccessTokenDuration     = 15 * time.Minute
+	RefreshTokenDuration    = 7 * 24 * time.Hour
 )
 
 type StartSignupRequest struct {
@@ -34,8 +40,35 @@ type VerifyOTPResponse struct {
 }
 
 type OTPSignupData struct {
-	OTP       string `json:"otp"`
-	ExpiresAt int64  `json:"expiresAt"`
+	Step      string
+	OTP       string
+	ExpiresAt int64
+}
+
+type SelectRoleRequest struct {
+	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
+	Role string `json:"role" validate:"required,notblank,oneof=owner foreman"`
+}
+
+type SelectRoleResponse struct {
+	UserId  string `json:"userId"`
+	Fullname string `json:"fullname"`
+	Email     string `json:"email"`
+	Settings  sonic.NoCopyRawMessage `json:"settings"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	AccessToken           string `json:"accessToken"`
+	AccessTokenExpiresIn  int    `json:"accessTokenExpiresIn"`
+	RefreshToken          string `json:"refreshToken"`
+	RefreshTokenExpiresIn int    `json:"refreshTokenExpiresIn"`
+	TokenType             string `json:"tokenType"`
+}
+
+type SignupSessionData struct {
+	Step      string
+	Email string
+	Password string
+	Fullname string
 }
 
 type User struct {
@@ -43,6 +76,7 @@ type User struct {
 	PublicId  string
 	Fullname string
 	Email     string
+	Role string 
 	Password  string
 	Settings  []byte
 	CreatedAt time.Time

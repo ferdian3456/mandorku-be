@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ferdian3456/mandorku-be/shared"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 	"github.com/redis/go-redis/v9"
@@ -117,9 +118,13 @@ func (r Repository) GetOTPSignupSessionData(ctx context.Context, sessionId strin
 	key := fmt.Sprintf("signup:%s", sessionId)
 	var otp OTPSignupData
 
-	vals, err := r.Redis.HMGet(ctx, key, "otp", "otp_expires_at").Result()
+	vals, err := r.Redis.HMGet(ctx, key, "otp", "otp_expires_at", "step").Result()
 	if err != nil {
 		return otp, shared.Internal("Failed to get OTP signup session data", err)
+	}
+
+	if step, ok := vals[2].(string); ok {
+		otp.Step = step
 	}
 
 	if vals[0] == nil || vals[1] == nil {
@@ -152,11 +157,82 @@ func (r Repository) SetVerificationOTPState(ctx context.Context,  sessionId stri
 	key := fmt.Sprintf("signup:%s", sessionId)
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
-		"step":            SignupStepOTPVerified,
+		"step":            SignupStepSelectRole,
 		"otp_verified_at": verifiedAt,
 	}).Err()
 	if err != nil {
 		return shared.Internal("Failed to set verification OTP state in cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) GetSignupSession(ctx context.Context, sessionId string) (*SignupSessionData, error) {
+	key := fmt.Sprintf("signup:%s", sessionId)
+	var session SignupSessionData
+
+	vals, err := r.Redis.HMGet(ctx, key, "step", "email", "password", "fullname").Result()
+	if err != nil {
+		return nil, shared.Internal("Failed to get signup session data", err)
+	}
+
+	if vals[0] == nil && vals[1] == nil && vals[2] == nil && vals[3] == nil {
+		return nil, nil
+	}
+
+	if step, ok := vals[0].(string); ok {
+		session.Step = step
+	}
+	if email, ok := vals[1].(string); ok {
+		session.Email = email
+	}
+	if password, ok := vals[2].(string); ok {
+		session.Password = password
+	}
+	if fullname, ok := vals[3].(string); ok {
+		session.Fullname = fullname
+	}
+
+	return &session, nil
+}
+
+func (r Repository) Register(ctx context.Context, user User) error {
+	query := `INSERT INTO users (public_id, role, fullname, email, password, created_at, updated_at, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+
+	_, err := r.Pg.Exec(ctx, query,user.PublicId, user.Role, user.Fullname, user.Email, user.Password, user.CreatedAt, user.UpdatedAt, user.CreatedBy, user.UpdatedBy)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return shared.Conflict(shared.FieldError{
+				Field: "email",
+				Code: shared.ERR_ALREADY_EXISTS_CODE,
+			})
+		}
+
+		return shared.Internal("Failed to register user", err)
+	}
+
+	return nil
+}
+
+func (r Repository) SetAccessToken(ctx context.Context, accessToken string,userUUID string) error {
+	accessTokenKey := fmt.Sprintf("auth:access_token:%s", shared.HashSHA256(accessToken))
+
+	err := r.Redis.Set(ctx, accessTokenKey, userUUID, AccessTokenDuration).Err()
+	if err != nil {
+		return shared.Internal("Failed to set access token in cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) SetRefreshToken(ctx context.Context, refreshToken string,userUUID string) error {
+	refreshTokenKey := fmt.Sprintf("auth:refresh_token:%s", shared.HashSHA256(refreshToken))
+
+	err := r.Redis.Set(ctx, refreshTokenKey, userUUID, RefreshTokenDuration).Err()
+	if err != nil {
+		return shared.Internal("Failed to set refresh token in cache", err)
 	}
 
 	return nil

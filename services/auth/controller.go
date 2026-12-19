@@ -49,5 +49,19 @@ func (c Controller) VerifyOTP(ctx fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
 
+func (c Controller) SelectRole(ctx fiber.Ctx) error {
+	var req SelectRoleRequest
+	if err := shared.ReadRequestBody(ctx, &req); err != nil {
+		return err
+	}
+
+	res, err := c.Service.SelectRole(ctx.Context(), req)
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+
 
 
