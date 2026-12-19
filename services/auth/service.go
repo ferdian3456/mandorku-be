@@ -423,3 +423,29 @@ func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) 
 
 	return res,nil
 }
+
+func (s Service) GetSignupStatus(ctx context.Context, req GetSignupStepRequest) (GetSignupStepResponse,error) {
+	var res GetSignupStepResponse
+
+	err := shared.Validate(req)
+	if err != nil {
+		return res, err
+	}
+
+	step, err := s.Repository.GetSignupStep(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	if step == "" {
+		return res, shared.NotFound(shared.FieldError{
+			Field: "sessionId",
+			Code: shared.ERR_NOT_FOUND_CODE,
+		})
+	}
+
+	res.SessionId = req.SessionId
+	res.Step = step
+
+	return res, nil
+}

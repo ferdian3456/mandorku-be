@@ -115,6 +115,15 @@ type CreatePasswordResponse struct {
 	Message string `json:"message"`
 }
 
+type GetSignupStepRequest struct {
+	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
+}
+
+type GetSignupStepResponse struct {
+	SessionId string `json:"sessionId"`
+	Step string `json:"status"`
+}
+
 type User struct {
 	Id        int
 	PublicId  string

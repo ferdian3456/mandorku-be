@@ -105,3 +105,17 @@ func (c Controller) CreatePassword(ctx fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
 
+func (c Controller) GetSignupStep(ctx fiber.Ctx) error {
+	var req GetSignupStepRequest
+	if err := shared.ReadRequestBody(ctx, &req); err != nil {
+		return err
+	}
+
+	res, err := c.Service.GetSignupStatus(ctx.Context(), req)
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+

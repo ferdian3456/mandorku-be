@@ -406,4 +406,18 @@ func (r Repository) UpdatePassword(ctx context.Context, userId string, password 
 	return nil
 }
 
+func (r Repository) GetSignupStep(ctx context.Context, sessionId string) (string, error) {
+	key := fmt.Sprintf("signup:%s", sessionId)
+
+	step, err := r.Redis.HGet(ctx, key, "step").Result()
+	if errors.Is(err, redis.Nil) {
+		return "", nil
+	}
+	if err != nil {
+		return "", shared.Internal("Failed to get signup step", err)
+	}
+
+	return step, nil
+}
+
 
