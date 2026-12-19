@@ -17,23 +17,22 @@ import (
 )
 
 type Repository struct {
-	Pg *pgxpool.Pool
+	Pg    *pgxpool.Pool
 	Redis *redis.Client
-	S3 *minio.Client
-	Log *zap.Logger
-
+	S3    *minio.Client
+	Log   *zap.Logger
 }
 
 func NewRepository(pg *pgxpool.Pool, redis *redis.Client, s3 *minio.Client, log *zap.Logger) *Repository {
 	return &Repository{
-		Pg: pg,
+		Pg:    pg,
 		Redis: redis,
-		S3: s3,
-		Log: log,
+		S3:    s3,
+		Log:   log,
 	}
 }
 
-func (r Repository) CheckUniqueEmail(ctx context.Context,  email string) (bool, error) {
+func (r Repository) CheckUniqueEmail(ctx context.Context, email string) (bool, error) {
 	query := `SELECT EXISTS (SELECT 1 FROM users WHERE email = $1 AND deleted_at IS NULL)`
 
 	var exists bool
@@ -45,66 +44,66 @@ func (r Repository) CheckUniqueEmail(ctx context.Context,  email string) (bool, 
 	return exists, nil
 }
 
-func (r Repository) CheckSignupEmailSession(ctx context.Context,  email string) (bool, string,error) {
+func (r Repository) CheckSignupEmailSession(ctx context.Context, email string) (bool, string, error) {
 	key := fmt.Sprintf("signup_email:%s", email)
 
 	sessionId, err := r.Redis.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {
 		return false, "", nil
 	} else if err != nil {
-		return false, "",  shared.Internal("Failed to check signup email session in cache", err)
+		return false, "", shared.Internal("Failed to check signup email session in cache", err)
 	}
 
 	return true, sessionId, nil
 }
 
-func (r Repository) DeleteSignupEmailSession(ctx context.Context,  email string) error {
+func (r Repository) DeleteSignupEmailSession(ctx context.Context, email string) error {
 	key := fmt.Sprintf("signup_email:%s", email)
 
 	err := r.Redis.Del(ctx, key).Err()
 	if err != nil {
-		return  shared.Internal("Failed to delete signup email session in cache", err)
+		return shared.Internal("Failed to delete signup email session in cache", err)
 	}
 
 	return nil
 }
 
-func (r Repository) DeleteEmailSession(ctx context.Context,  sessionId string) error {
+func (r Repository) DeleteEmailSession(ctx context.Context, sessionId string) error {
 	key := fmt.Sprintf("signup:%s", sessionId)
 
 	err := r.Redis.Del(ctx, key).Err()
 	if err != nil {
-		return  shared.Internal("Failed to delete email session in cache", err)
+		return shared.Internal("Failed to delete email session in cache", err)
 	}
 
 	return nil
 }
 
-func (r Repository) SetSignupEmailSession(ctx context.Context,  sessionId string, email string) error {
+func (r Repository) SetSignupEmailSession(ctx context.Context, sessionId string, email string) error {
 	key := fmt.Sprintf("signup_email:%s", email)
 
 	err := r.Redis.Set(ctx, key, sessionId, 30*time.Minute).Err()
 	if err != nil {
-		return  shared.Internal("Failed to set signup email session in cache", err)
+		return shared.Internal("Failed to set signup email session in cache", err)
 	}
 
 	return nil
 }
 
-func (r Repository) SetSignupSession(ctx context.Context, sessionId string, email string, password string, fullname string,otp string, otpExpiresAt int64) error {
+func (r Repository) SetSignupSession(ctx context.Context, sessionId string, email string, password string, fullname string, otp string, otpExpiresAt int64) error {
 	key := fmt.Sprintf("signup:%s", sessionId)
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
 		"email":          email,
-		"password": password,
-		"fullname": fullname,
+		"password":       password,
+		"fullname":       fullname,
 		"otp":            otp,
 		"otp_expires_at": otpExpiresAt,
 		"step":           SignupStepStart,
 		"created_at":     time.Now().Unix(),
 	}).Err()
 	if err != nil {
-		return  shared.Internal("Failed to set signup session in cache", err)
+		return shared.Internal("Failed to set signup session in cache", err)
 	}
 
 	err = r.Redis.Expire(ctx, key, 30*time.Minute).Err()
@@ -143,7 +142,7 @@ func (r Repository) GetOTPSignupSessionData(ctx context.Context, sessionId strin
 	return otp, nil
 }
 
-func (r Repository) DeleteOTPState(ctx context.Context,  sessionId string) error {
+func (r Repository) DeleteOTPState(ctx context.Context, sessionId string) error {
 	key := fmt.Sprintf("signup:%s", sessionId)
 
 	err := r.Redis.HDel(ctx, key, "otp", "otp_expires_at").Err()
@@ -154,7 +153,7 @@ func (r Repository) DeleteOTPState(ctx context.Context,  sessionId string) error
 	return nil
 }
 
-func (r Repository) DeletePasswordOTPState(ctx context.Context,  sessionId string) error {
+func (r Repository) DeletePasswordOTPState(ctx context.Context, sessionId string) error {
 	key := fmt.Sprintf("forgot_password:%s", sessionId)
 
 	err := r.Redis.HDel(ctx, key, "otp", "otp_expires_at").Err()
@@ -165,11 +164,11 @@ func (r Repository) DeletePasswordOTPState(ctx context.Context,  sessionId strin
 	return nil
 }
 
-func (r Repository) SetPasswordVerificationOTPState(ctx context.Context,  sessionId string, verifiedAt int64, status string) error {
+func (r Repository) SetPasswordVerificationOTPState(ctx context.Context, sessionId string, verifiedAt int64, status string) error {
 	key := fmt.Sprintf("forgot_password:%s", sessionId)
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
-		"status":            status,
+		"status":          status,
 		"otp_verified_at": verifiedAt,
 	}).Err()
 	if err != nil {
@@ -179,7 +178,7 @@ func (r Repository) SetPasswordVerificationOTPState(ctx context.Context,  sessio
 	return nil
 }
 
-func (r Repository) SetVerificationOTPState(ctx context.Context,  sessionId string, verifiedAt int64) error {
+func (r Repository) SetVerificationOTPState(ctx context.Context, sessionId string, verifiedAt int64) error {
 	key := fmt.Sprintf("signup:%s", sessionId)
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
@@ -226,13 +225,13 @@ func (r Repository) Register(ctx context.Context, user User) error {
 	query := `INSERT INTO users (public_id, role, fullname, email, password, created_at, updated_at, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
 
-	_, err := r.Pg.Exec(ctx, query,user.PublicId, user.Role, user.Fullname, user.Email, user.Password, user.CreatedAt, user.UpdatedAt, user.CreatedBy, user.UpdatedBy)
+	_, err := r.Pg.Exec(ctx, query, user.PublicId, user.Role, user.Fullname, user.Email, user.Password, user.CreatedAt, user.UpdatedAt, user.CreatedBy, user.UpdatedBy)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return shared.Conflict(shared.FieldError{
 				Field: "email",
-				Code: shared.ERR_ALREADY_EXISTS_CODE,
+				Code:  shared.ERR_ALREADY_EXISTS_CODE,
 			})
 		}
 
@@ -279,7 +278,7 @@ func (r Repository) GetUserAuthByEmail(ctx context.Context, email string) (strin
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", "", shared.NotFound(shared.FieldError{
 				Field: "email",
-				Code: shared.ERR_NOT_FOUND_CODE,
+				Code:  shared.ERR_NOT_FOUND_CODE,
 			})
 		}
 
@@ -289,7 +288,7 @@ func (r Repository) GetUserAuthByEmail(ctx context.Context, email string) (strin
 	return id, passwordHash, nil
 }
 
-func (r Repository) GetUserIdByEmail(ctx context.Context, email string) ( string, error) {
+func (r Repository) GetUserIdByEmail(ctx context.Context, email string) (string, error) {
 	query := `SELECT public_id FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1`
 
 	var userId string
@@ -298,29 +297,28 @@ func (r Repository) GetUserIdByEmail(ctx context.Context, email string) ( string
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", shared.NotFound(shared.FieldError{
 				Field: "email",
-				Code: shared.ERR_NOT_FOUND_CODE,
+				Code:  shared.ERR_NOT_FOUND_CODE,
 			})
 		}
 
 		return "", shared.Internal("Failed to get user auth by email", err)
 	}
 
-	return userId,  nil
+	return userId, nil
 }
 
-
-func (r Repository) SetForgotPasswordSession(ctx context.Context,  sessionId string, otp string, otpExpiresAt int64,  userId string) error {
+func (r Repository) SetForgotPasswordSession(ctx context.Context, sessionId string, otp string, otpExpiresAt int64, userId string) error {
 	key := fmt.Sprintf("forgot_password:%s", sessionId)
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
-		"status": "unverified",
-		"user_id":          userId,
+		"status":         "unverified",
+		"user_id":        userId,
 		"otp":            otp,
 		"otp_expires_at": otpExpiresAt,
 		"created_at":     time.Now().Unix(),
 	}).Err()
 	if err != nil {
-		return  shared.Internal("Failed to set forgot password session in cache", err)
+		return shared.Internal("Failed to set forgot password session in cache", err)
 	}
 
 	err = r.Redis.Expire(ctx, key, OTPExpiresDuration).Err()
@@ -341,7 +339,7 @@ func (r Repository) GetForgotPasswordStatus(ctx context.Context, sessionId strin
 	}
 
 	if vals[0] == nil && vals[1] == nil {
-		return &session, nil
+		return nil, nil
 	}
 
 	if status, ok := vals[0].(string); ok {
@@ -384,12 +382,12 @@ func (r Repository) GetForgotPasswordStatusOnly(ctx context.Context, sessionId s
 	return &ForgotPasswordStatusData{Status: status, UserID: userID}, nil
 }
 
-func (r Repository) DeleteForgotPasswordSession(ctx context.Context,  sessionId string) error {
+func (r Repository) DeleteForgotPasswordSession(ctx context.Context, sessionId string) error {
 	key := fmt.Sprintf("forgot_password:%s", sessionId)
 
 	err := r.Redis.Del(ctx, key).Err()
 	if err != nil {
-		return  shared.Internal("Failed to delete forgot password session in cache", err)
+		return shared.Internal("Failed to delete forgot password session in cache", err)
 	}
 
 	return nil
@@ -419,5 +417,3 @@ func (r Repository) GetSignupStep(ctx context.Context, sessionId string) (string
 
 	return step, nil
 }
-
-
