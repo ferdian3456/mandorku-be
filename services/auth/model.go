@@ -101,6 +101,20 @@ type ForgotPasswordResponse struct {
 	OTPExpiresIn int `json:"otpExpiresIn"`
 }
 
+type CreatePasswordRequest struct {
+	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
+	Password string `json:"password" validate:"required,notblank,min=5,max=20"`
+}
+
+type ForgotPasswordStatusData struct {
+	Status string
+	UserID string
+}
+
+type CreatePasswordResponse struct {
+	Message string `json:"message"`
+}
+
 type User struct {
 	Id        int
 	PublicId  string

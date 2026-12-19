@@ -314,7 +314,7 @@ func (r Repository) SetForgotPasswordSession(ctx context.Context,  sessionId str
 
 	err := r.Redis.HSet(ctx, key, map[string]interface{}{
 		"status": "unverified",
-		"userId":          userId,
+		"user_id":          userId,
 		"otp":            otp,
 		"otp_expires_at": otpExpiresAt,
 		"created_at":     time.Now().Unix(),
@@ -361,6 +361,49 @@ func (r Repository) GetForgotPasswordStatus(ctx context.Context, sessionId strin
 	}
 
 	return &session, nil
+}
+
+func (r Repository) GetForgotPasswordStatusOnly(ctx context.Context, sessionId string) (*ForgotPasswordStatusData, error) {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+
+	vals, err := r.Redis.HMGet(ctx, key, "status", "user_id").Result()
+	if err != nil {
+		return nil, shared.Internal("Failed to get forgot password session status only in cache", err)
+	}
+
+	status, okStatus := vals[0].(string)
+	userID, okUser := vals[1].(string)
+
+	if !okStatus && !okUser {
+		return nil, nil
+	}
+	if !okStatus || !okUser {
+		return nil, shared.Internal("Forgot password session is incomplete", fmt.Errorf("key %s missing fields", key))
+	}
+
+	return &ForgotPasswordStatusData{Status: status, UserID: userID}, nil
+}
+
+func (r Repository) DeleteForgotPasswordSession(ctx context.Context,  sessionId string) error {
+	key := fmt.Sprintf("forgot_password:%s", sessionId)
+
+	err := r.Redis.Del(ctx, key).Err()
+	if err != nil {
+		return  shared.Internal("Failed to delete forgot password session in cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) UpdatePassword(ctx context.Context, userId string, password string) error {
+	query := `UPDATE users set password=$1 WHERE public_id=$2 AND deleted_at IS NULL `
+
+	_, err := r.Pg.Exec(ctx, query, password, userId)
+	if err != nil {
+		return shared.Internal("Failed to update user password by user id", err)
+	}
+
+	return nil
 }
 
 

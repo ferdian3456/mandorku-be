@@ -258,6 +258,16 @@ func (s Service) SelectRole(ctx context.Context, req SelectRoleRequest) (SelectR
 		return res, err
 	}
 
+	err = s.Repository.DeleteEmailSession(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	err = s.Repository.DeleteSignupEmailSession(ctx, session.Email)
+	if err != nil {
+		return res, err
+	}
+
 	res.AccessToken = accessToken
 	res.AccessTokenExpiresIn = int(AccessTokenDuration.Seconds())
 	res.RefreshToken = refreshToken
@@ -365,4 +375,51 @@ func (s Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) 
 	res.OTPExpiresIn = otpExpiresIn
 
 	return res, nil
+}
+
+func (s Service) CreatePassword(ctx context.Context, req CreatePasswordRequest) (CreatePasswordResponse,error) {
+	var res CreatePasswordResponse
+
+	err := shared.Validate(req)
+	if err != nil {
+		return res, err
+	}
+
+	session, err := s.Repository.GetForgotPasswordStatusOnly(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	if session == nil {
+		return res, shared.NotFound(shared.FieldError{
+			Field: "sessionId",
+			Code: shared.ERR_NOT_FOUND_CODE,
+		})
+	}
+
+	if session.Status != "verified" {
+		return res, shared.BadRequest(shared.FieldError{
+			Field: "sessionId",
+			Code: shared.ERR_INVALID_STEP_CODE,
+		})
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return res, shared.Internal("Failed to hash password", err)
+	}
+
+	err = s.Repository.UpdatePassword(ctx, session.UserID, string(hashedPassword))
+	if err != nil {
+		return res,err
+	}
+	
+	err = s.Repository.DeleteForgotPasswordSession(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	res.Message = "Password has been reset. Please log in with your new password."
+
+	return res,nil
 }
