@@ -35,3 +35,19 @@ func (c Controller) StartSignup(ctx fiber.Ctx) error {
 	return ctx.Status(fiber.StatusCreated).JSON(res)
 }
 
+func (c Controller) VerifyOTP(ctx fiber.Ctx) error {
+	var req VerifyOTPRequest
+	if err := shared.ReadRequestBody(ctx, &req); err != nil {
+		return err
+	}
+
+	res, err := c.Service.VerifyOTP(ctx.Context(), req)
+	if err != nil {
+		return err
+	}
+
+	return ctx.Status(fiber.StatusCreated).JSON(res)
+}
+
+
+

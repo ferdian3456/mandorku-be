@@ -24,6 +24,20 @@ type OTPTemplateData struct {
 	ExpiresIn int64
 }
 
+type VerifyOTPRequest struct {
+	SessionId string `json:"sessionId" validate:"required,notblank,uuid4"`
+	OTP string `json:"otp" validate:"required,notblank,len=6"`
+}
+
+type VerifyOTPResponse struct {
+	NextStep string `json:"nextStep"`
+}
+
+type OTPSignupData struct {
+	OTP       string `json:"otp"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
 type User struct {
 	Id        int
 	PublicId  string

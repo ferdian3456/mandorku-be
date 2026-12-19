@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"text/template"
 	"time"
 	"uuid"
@@ -77,7 +78,7 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	}
 
 	otpHash := shared.HashSHA256(otp)
-	sessionId := uuid.New().String()
+	sessionId := uuid.NewV4().String()
 	otpExpiresAt := time.Now().Add(5 * time.Minute).Unix()
 
 	res.SessionId= sessionId
@@ -116,6 +117,43 @@ func (s Service) StartSignup(ctx context.Context, req StartSignupRequest) (Start
 	}
 
 	return res, nil
+}
+
+func (s Service) VerifyOTP(ctx context.Context, req VerifyOTPRequest) (VerifyOTPResponse, error){
+	res := VerifyOTPResponse{}
+
+	err := shared.Validate(req)
+	if err != nil {
+		return res, err
+	}
+
+	otp, err := s.Repository.GetOTPSignupSessionData(ctx, req.SessionId)
+	if err != nil {
+		return res, err
+	}
+
+	if otp.OTP == "" || time.Now().Unix() > otp.ExpiresAt {
+		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_EXPIRED_CODE})
+	}
+	if subtle.ConstantTimeCompare([]byte(otp.OTP), []byte(shared.HashSHA256(req.OTP))) != 1 {
+		return res,shared.BadRequest(shared.FieldError{Field: "otp", Code: shared.ERR_INVALID_VALUE_CODE})
+	}
+
+	err = s.Repository.DeleteOTPState(ctx, req.SessionId)
+	if err != nil {
+		return res,err
+	}
+
+	verifiedAt := time.Now().UTC().Unix()
+	err = s.Repository.SetVerificationOTPState(ctx, req.SessionId, verifiedAt)
+	if err != nil {
+		return res,err
+	}
+
+	res.NextStep = SignupStepSelectRole
+
+	return res, nil
+
 }
 
 

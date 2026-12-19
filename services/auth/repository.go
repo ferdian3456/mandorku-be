@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/ferdian3456/mandorku-be/shared"
@@ -107,6 +108,55 @@ func (r Repository) SetSignupSession(ctx context.Context, sessionId string, emai
 	err = r.Redis.Expire(ctx, key, 30*time.Minute).Err()
 	if err != nil {
 		return shared.Internal("Failed to set expire signup session in cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) GetOTPSignupSessionData(ctx context.Context, sessionId string) (OTPSignupData, error) {
+	key := fmt.Sprintf("signup:%s", sessionId)
+	var otp OTPSignupData
+
+	vals, err := r.Redis.HMGet(ctx, key, "otp", "otp_expires_at").Result()
+	if err != nil {
+		return otp, shared.Internal("Failed to get OTP signup session data", err)
+	}
+
+	if vals[0] == nil || vals[1] == nil {
+		return otp, nil
+	}
+
+	otp.OTP = vals[0].(string)
+	expiresAt, parseErr := strconv.ParseInt(vals[1].(string), 10, 64)
+	if parseErr != nil {
+		err = parseErr
+		return otp, shared.Internal("Failed to parse otp expires at", err)
+	}
+	otp.ExpiresAt = expiresAt
+
+	return otp, nil
+}
+
+func (r Repository) DeleteOTPState(ctx context.Context,  sessionId string) error {
+	key := fmt.Sprintf("signup:%s", sessionId)
+
+	err := r.Redis.HDel(ctx, key, "otp", "otp_expires_at").Err()
+	if err != nil {
+		return shared.Internal("Failed to delete OTP state from cache", err)
+	}
+
+	return nil
+}
+
+func (r Repository) SetVerificationOTPState(ctx context.Context,  sessionId string, verifiedAt int64) error {
+	key := fmt.Sprintf("signup:%s", sessionId)
+
+	err := r.Redis.HSet(ctx, key, map[string]interface{}{
+		"step":            SignupStepOTPVerified,
+		"otp_verified_at": verifiedAt,
+	}).Err()
+	if err != nil {
+		return shared.Internal("Failed to set verification OTP state in cache", err)
 	}
 
 	return nil
