@@ -5,6 +5,8 @@ const (
 	ERR_MALFORMED_REQUEST_MESSAGE     = "The request is invalid or malformed."
 	ERR_NOT_FOUND_MESSAGE             = "Resource not found."
 	ERR_CONFLICT_MESSAGE              = "Resource already exists."
+	ERR_UNAUTHORIZED_MESSAGE          = "Authentication is required."
+	ERR_FORBIDDEN_MESSAGE             = "You do not have access to this resource."
 	ERR_INTERNAL_SERVER_ERROR_MESSAGE = "Something went wrong. If the problem persists, please contact support."
 )
 
@@ -23,6 +25,7 @@ const (
 	ERR_INVALID_STEP_CODE   = "INVALID_STEP"
 	ERR_NOT_FOUND_CODE      = "NOT_FOUND"
 	ERR_NOT_MATCH_CODE      = "NOT_MATCH"
+	ERR_FORBIDDEN_CODE      = "FORBIDDEN"
 )
 
 const FIELD_AUTHORIZATION = "authorization"

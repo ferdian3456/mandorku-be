@@ -165,6 +165,27 @@ func NewS3Client(ctx context.Context, config *koanf.Koanf, log *zap.Logger) *min
 	return mc
 }
 
+// NewS3PresignClient builds a client that is only used to sign object URLs for clients (mobile app).
+// It uses S3_PUBLIC_ENDPOINT, the storage address the phone can reach, and falls back to S3_ENDPOINT.
+// No request is sent while signing because the region is set.
+func NewS3PresignClient(config *koanf.Koanf, log *zap.Logger) *minio.Client {
+	endpoint := config.String("S3_PUBLIC_ENDPOINT")
+	if endpoint == "" {
+		endpoint = config.String("S3_ENDPOINT")
+	}
+
+	mc, err := minio.New(endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(config.String("RUSTFS_ACCESS_KEY"), config.String("RUSTFS_SECRET_KEY"), ""),
+		Secure: config.Bool("S3_USE_SSL"),
+		Region: config.String("S3_REGION"),
+	})
+	if err != nil {
+		log.Fatal("Failed to create s3 presign client", zap.Error(err))
+	}
+
+	return mc
+}
+
 func NewZap(config *koanf.Koanf) *zap.Logger {
 	logLevel := config.String("LOG_LEVEL")
 	level, err := zapcore.ParseLevel(logLevel)

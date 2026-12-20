@@ -1,6 +1,9 @@
 package services
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/ferdian3456/mandorku-be/shared"
+	"github.com/gofiber/fiber/v3"
+)
 
 func RegisterRoutes(app fiber.Router, r *Registry, d Deps) {
 	api := app.Group("/api")
@@ -48,4 +51,10 @@ func RegisterRoutes(app fiber.Router, r *Registry, d Deps) {
 	authGroup.Post("/forgot-password", r.Auth.ForgotPassword)
 	authGroup.Post("/create-password", r.Auth.CreatePassword)
 	authGroup.Post("/signup/step", r.Auth.GetSignupStep)
+
+	authed := shared.AuthMiddleware(d.Pg, d.Redis)
+	owner := shared.RequireRole(shared.ROLE_OWNER)
+
+	// Middleware order matters in fiber: auth, then role check, then the handler.
+	api.Get("/foremen", authed, owner, r.Foreman.ListForemen)
 }

@@ -2,6 +2,8 @@ package services
 
 import (
 	"github.com/ferdian3456/mandorku-be/services/auth"
+	"github.com/ferdian3456/mandorku-be/services/foreman"
+	"github.com/ferdian3456/mandorku-be/shared"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/v2"
 	"github.com/minio/minio-go/v7"
@@ -18,7 +20,8 @@ type Deps struct {
 }
 
 type Registry struct {
-	Auth *auth.Controller
+	Auth    *auth.Controller
+	Foreman *foreman.Controller
 }
 
 func Wire(d Deps) *Registry {
@@ -26,7 +29,12 @@ func Wire(d Deps) *Registry {
 	authService := auth.NewService(autbRepository, d.Log, d.Config)
 	authController := auth.NewController(authService, d.Log, d.Config)
 
+	foremanRepository := foreman.NewRepository(d.Pg, d.Log)
+	foremanService := foreman.NewService(foremanRepository, shared.NewS3PresignClient(d.Config, d.Log), d.Config.String("S3_BUCKET_NAME"), d.Log)
+	foremanController := foreman.NewController(foremanService, d.Log)
+
 	return &Registry{
-		Auth: authController,
+		Auth:    authController,
+		Foreman: foremanController,
 	}
 }

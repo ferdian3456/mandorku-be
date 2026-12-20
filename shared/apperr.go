@@ -67,6 +67,15 @@ func Conflict(errs ...FieldError) *AppError {
 	return &AppError{Status: http.StatusConflict, Message: ERR_CONFLICT_MESSAGE, Errors: errs, Origin: origin(2)}
 }
 
+func Forbidden() *AppError {
+	return &AppError{
+		Status:  http.StatusForbidden,
+		Message: ERR_FORBIDDEN_MESSAGE,
+		Errors:  []FieldError{{Field: "role", Code: ERR_FORBIDDEN_CODE}},
+		Origin:  origin(2),
+	}
+}
+
 func NewErrorHandler() fiber.ErrorHandler {
 	return func(c fiber.Ctx, err error) error {
 		body := ErrorResponse{RequestID: requestid.FromContext(c)}
